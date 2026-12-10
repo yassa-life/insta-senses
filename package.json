@@ -1,11 +1,11 @@
 {
   "name": "insta-senses",
-  "version": "1.2.0",
+  "version": "1.3.1",
   "private": true,
   "description": "Privacy-first Instagram follower snapshot insights for Chrome and Edge.",
   "scripts": {
     "test": "node --test",
-    "check": "node --check background.js && node --check content.js && node --check dashboard.js && node --check popup.js && node --check store.js"
+    "check": "node --check background.js && node --check content.js && node --check dashboard.js && node --check popup.js && node --check store.js && node --check importer.js"
   },
   "engines": {
     "node": ">=20"

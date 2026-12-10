@@ -51,5 +51,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     chrome.tabs.create({ url: chrome.runtime.getURL("dashboard.html") });
     sendResponse({ ok: true });
   }
-  return true;
+  return false;
 });

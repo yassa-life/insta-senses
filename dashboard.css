@@ -77,7 +77,17 @@ select { min-width:180px; padding:10px 34px 10px 11px; border:1px solid #ddd8e0;
 .people-list,.history-list { overflow:hidden; border:1px solid #e5e0e7; border-radius:17px; background:#fff; }
 .history-actions { display:flex; gap:8px; }
 .primary-outline { border-color:#287d78; color:#1d6864; }
-.import-help { margin:-11px 0 16px; color:#8f8794; font-size:10px; }
+.export-guide { display:flex; gap:20px; align-items:flex-end; justify-content:space-between; margin:0 0 18px; padding:18px 20px; border:1px solid #d6e7e4; border-radius:18px; background:linear-gradient(135deg,#f2faf8,#ffffff); }
+.export-guide-copy { max-width:640px; }
+.export-guide h3 { margin:4px 0 6px; font-size:16px; color:#122238; }
+.export-guide p { margin:0 0 10px; color:#5f6a72; font-size:12px; line-height:1.5; }
+.export-guide ol { margin:0; padding-left:18px; color:#3d4852; font-size:12px; line-height:1.7; }
+.export-guide a { color:#1f6f69; font-weight:700; }
+.guide-import-button { flex:0 0 auto; padding:11px 16px; border:0; border-radius:12px; color:#fff; background:#287d78; font:inherit; font-weight:700; cursor:pointer; }
+.guide-import-button:hover { background:#1f6f69; }
+.guide-import-button:focus-visible { outline:3px solid #f3c969; outline-offset:2px; }
+@media(max-width:760px){ .export-guide { flex-direction:column; align-items:stretch; } }
+.import-help { margin:-6px 0 16px; color:#8f8794; font-size:10px; }
 .import-help.success { color:#28704e; }
 .import-help.error { color:#b8424e; }
 .person,.history-item { display:flex; align-items:center; gap:13px; padding:13px 17px; border-bottom:1px solid #eeeaf0; }.person:last-child,.history-item:last-child{border-bottom:0}

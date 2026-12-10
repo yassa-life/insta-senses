@@ -8,9 +8,9 @@
 </head>
 <body>
   <main>
-    <header><div class="logo" aria-hidden="true">IS</div><div><strong>Insta Senses</strong><span>Local follower insights</span></div><span class="status" id="status" aria-live="polite">Checking</span></header>
+    <header><div class="logo" aria-hidden="true">IS</div><div><strong>Insta Senses</strong><span>Local follower insights · <span id="version"></span></span></div><span class="status" id="status" aria-live="polite">Checking</span></header>
     <section class="profile" id="profileCard">
-      <div class="profile-copy"><span class="eyebrow">Current profile</span><h1 id="profileName">Open an Instagram profile</h1><p id="profileHelp" aria-live="polite">Go to your profile, then choose the list you want to capture.</p></div>
+      <div class="profile-copy"><span class="eyebrow">Current profile</span><h1 id="profileName">Open an Instagram profile</h1><p id="profileHelp" aria-live="polite">Go to your profile, then choose the list you want to capture.</p><small class="error-detail" id="errorDetail" hidden></small></div>
     </section>
     <section class="safety" id="safetyCard">
       <div class="safety-top"><span>Account risk</span><b id="riskScore">—</b></div>
@@ -18,10 +18,10 @@
       <p id="riskHelp">Watching list-request volume so capture can stop before repeated loading becomes aggressive.</p>
     </section>
     <section class="capture">
-      <button class="capture-button followers" data-capture="followers" disabled><span class="button-icon" aria-hidden="true">↓</span><span><b>Capture followers</b><small>Manual scrolling only</small></span></button>
-      <button class="capture-button following" data-capture="following" disabled><span class="button-icon" aria-hidden="true">↑</span><span><b>Capture following</b><small>Manual scrolling only</small></span></button>
+      <button class="capture-button followers" data-capture="followers" disabled><span class="button-icon" aria-hidden="true">↓</span><span><b>Capture followers</b><small>Scroll yourself or use Auto-scroll</small></span></button>
+      <button class="capture-button following" data-capture="following" disabled><span class="button-icon" aria-hidden="true">↑</span><span><b>Capture following</b><small>Scroll yourself or use Auto-scroll</small></span></button>
     </section>
-    <div class="hint"><span>i</span><p>Scroll slowly and stop when the safety meter rises. For a full or large list, use <b>Import Instagram JSON</b> — it creates no extra Instagram requests.</p></div>
+    <div class="hint"><span>i</span><p>Press <b>Auto-scroll</b> in the capture panel to scroll the list for you at a safe pace, or scroll it yourself. Safest of all: <a href="#" id="importGuideLink">import Instagram’s own export</a> — zero requests, no ban risk.</p></div>
     <button class="dashboard-button" id="dashboardButton">View insights <span>→</span></button>
   </main>
   <script src="store.js"></script>

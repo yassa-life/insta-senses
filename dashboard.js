@@ -71,58 +71,46 @@ function showView(name) {
 
 function openList(name) { state.currentList=name; showView("people"); renderPeople(); }
 
-function usernameFromExportRow(row) {
-  const entry = row?.string_list_data?.[0] || row;
-  const direct = entry?.value || entry?.username || row?.title || "";
-  if (direct && !String(direct).startsWith("http")) return String(direct).replace(/^@/, "");
-  const href = entry?.href || row?.href || "";
-  try {
-    return new URL(href).pathname.split("/").filter(Boolean)[0] || "";
-  } catch {
-    return "";
-  }
-}
-
-function extractInstagramExport(json, filename) {
-  const lowerName = filename.toLowerCase();
-  let type = null;
-  let rows = [];
-  if (lowerName.includes("followers")) {
-    type = "followers";
-    rows = Array.isArray(json) ? json : (json.relationships_followers || []);
-  } else if (lowerName.includes("following")) {
-    type = "following";
-    rows = Array.isArray(json) ? json : (json.relationships_following || []);
-  }
-  if (!type) return null;
-  const items = rows.map((row) => ({
-    username: usernameFromExportRow(row),
-    displayName: "",
-    avatar: ""
-  })).filter((item) => item.username);
-  return { type, items };
-}
-
 async function importInstagramFiles(files) {
   const grouped = { followers: [], following: [] };
   const backups = [];
+  let archiveUsername = "";
+  let skipped = 0;
+  const addExportFile = (name, text) => {
+    const parsed = InstaImport.parseExportFile(name, text);
+    if (parsed) grouped[parsed.type].push(...parsed.items);
+    return Boolean(parsed);
+  };
   for (const file of files) {
     try {
-      const json = JSON.parse(await file.text());
-      if (Array.isArray(json?.snapshots)) {
-        backups.push(...json.snapshots.filter((snapshot) =>
-          ["followers", "following"].includes(snapshot?.type) && Array.isArray(snapshot.items)
-        ));
+      if (/\.zip$/i.test(file.name) || file.type === "application/zip") {
+        archiveUsername ||= InstaImport.usernameFromArchiveName(file.name);
+        const entries = await InstaImport.readExportArchive(await file.arrayBuffer());
+        if (!entries.length) throw new Error("no followers/following files");
+        entries.forEach((entry) => addExportFile(entry.name, entry.text));
         continue;
       }
-      const parsed = extractInstagramExport(json, file.name);
-      if (parsed) grouped[parsed.type].push(...parsed.items);
-    } catch {
-      // Skip unreadable files and keep importing the rest.
+      const text = await file.text();
+      if (/\.json$/i.test(file.name)) {
+        const json = JSON.parse(text);
+        if (Array.isArray(json?.snapshots)) {
+          backups.push(...json.snapshots.filter((snapshot) =>
+            ["followers", "following"].includes(snapshot?.type) && Array.isArray(snapshot.items)
+          ));
+          continue;
+        }
+      }
+      if (!addExportFile(file.name, text)) skipped += 1;
+    } catch (error) {
+      if (/too large|damaged|not a ZIP/i.test(error?.message || "")) throw error;
+      skipped += 1; // Skip unreadable files and keep importing the rest.
     }
   }
   const types = Object.keys(grouped).filter((type) => grouped[type].length);
-  if (!types.length && !backups.length) throw new Error("No supported snapshot data found in these files");
+  if (!types.length && !backups.length) {
+    throw new Error("No followers or following lists found. Select the ZIP Instagram sent you, or its followers_1 / following files.");
+  }
+  const importUsername = archiveUsername || state.data.profile?.username || "account";
 
   const existing = new Set((state.data.allSnapshots || state.data.snapshots).map((snapshot) =>
     [snapshot.profileUsername, snapshot.type, snapshot.createdAt, snapshot.items.length].join("|")
@@ -146,14 +134,21 @@ async function importInstagramFiles(files) {
   for (const type of types) {
     await InstaStore.saveSnapshot({
       type,
-      profileUsername: state.data.profile?.username || "account",
-      items: grouped[type]
+      profileUsername: importUsername,
+      items: grouped[type],
+      source: "instagram-export"
     });
   }
   const summaries = types.map((type) => `${InstaStore.normalize(grouped[type]).length.toLocaleString()} ${type}`);
   if (restored) summaries.push(`${restored} backup snapshot${restored === 1 ? "" : "s"}`);
   if (backups.length && !restored) summaries.push("no new backup snapshots");
-  return summaries.join(" and ");
+  const notes = [];
+  if (types.length === 1) {
+    const missing = types[0] === "followers" ? "following" : "followers";
+    notes.push(`No ${missing} list was included — add it for follow-back insights.`);
+  }
+  if (skipped) notes.push(`Skipped ${skipped} unrelated file${skipped === 1 ? "" : "s"}.`);
+  return [summaries.join(" and "), ...notes].join(". ").replace(/\.\./g, ".");
 }
 
 async function init() {
@@ -212,12 +207,13 @@ $("#peopleList").addEventListener("click",(event)=>{
 $("#filterRow").addEventListener("click",(e)=>{const button=e.target.closest("[data-filter]");if(!button)return;state.currentList=button.dataset.filter;$$('.filter-chip').forEach((x)=>x.classList.toggle('active',x===button));renderPeople()});
 $("#openInstagram").addEventListener("click",()=>window.open(`https://www.instagram.com/${state.data?.profile?.username||""}/`,"_blank"));
 $("#importButton").addEventListener("click",()=>$("#importInput").click());
+$("#guideImportButton")?.addEventListener("click",()=>$("#importInput").click());
 $("#importInput").addEventListener("change",async(e)=>{
   const help=$("#importHelp");
   try{
     help.className="import-help";help.textContent="Importing…";
     const summary=await importInstagramFiles([...e.target.files]);
-    help.className="import-help success";help.textContent=`Imported ${summary}. Refreshing insights…`;
+    help.className="import-help success";help.textContent=`Imported ${summary} Refreshing insights…`.replace(/([^.]) Refreshing/,"$1. Refreshing");
     setTimeout(()=>location.reload(),700);
   }catch(error){help.className="import-help error";help.textContent=error.message||"These files could not be imported."}
   e.target.value="";
@@ -244,4 +240,5 @@ chrome.storage.onChanged.addListener((changes, area) => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => location.reload(), 500);
 });
+if (location.hash === "#history") showView("history");
 init();

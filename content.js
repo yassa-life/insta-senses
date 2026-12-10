@@ -1,8 +1,15 @@
 (function () {
+  // The popup may inject this script on demand. Skip if a live copy is already running;
+  // a copy orphaned by an extension reload has lost chrome.runtime.id and is replaced.
+  const contextAlive = () => { try { return Boolean(chrome.runtime?.id); } catch { return false; } };
+  if (globalThis.__instaSenses?.alive?.()) return;
+  globalThis.__instaSenses = { alive: contextAlive };
+
   let session = null;
   let observer = null;
   let panel = null;
   let scanTimer = null;
+  let autoScrollTimer = null;
   let signalTimer = null;
   let refreshQueued = false;
   let pendingEvents = [];
@@ -18,7 +25,7 @@
     "developer", "session", "challenge", "web", "graphql", "api", "static",
     "tagged", "saved", "highlights"
   ]);
-  const throttlePattern = /try again later|we limit how often|too many requests|please wait a few minutes|temporarily blocked|action blocked|slow down/i;
+  const throttlePattern = /try again later|we limit how often|too many requests|please wait a few minutes|temporarily blocked|action blocked/i;
   const checkpointPattern = /confirm (it.?s|it's) you|suspicious activity|help us confirm|enter the code we sent|we noticed unusual/i;
 
   const normalizePath = (pathname) => (pathname || "/").replace(/\/+$/, "") || "/";
@@ -29,12 +36,15 @@
     return match[1];
   }
 
+  // Count only requests that actually load a followers/following page. Instagram fires many
+  // unrelated /graphql and /api/v1 calls (feed, presence, logging), and counting those
+  // pushed the safety meter to "critical" within seconds of starting a capture.
   function looksLikeListApi(url) {
-    if (/friendships\/.+\/(followers|following)/i.test(url)) return true;
-    if (!/\/graphql|\/api\/v1\//i.test(url)) return false;
-    const onListPage = /\/(followers|following)$/.test(normalizePath(location.pathname));
-    const listOpen = onListPage && Boolean(document.querySelector('[role="dialog"]'));
-    return Boolean(session) || listOpen;
+    if (/\/friendships\/[^/?#]+\/(followers|following)\b/i.test(url)) return true;
+    if (!/\/graphql/i.test(url)) return false;
+    let decoded = url;
+    try { decoded = decodeURIComponent(url); } catch { /* keep raw url */ }
+    return /edge_followed_by|edge_follow\b|"(followers|following)"/i.test(decoded);
   }
 
   function queueActivity(event) {
@@ -57,9 +67,33 @@
     }
   }
 
+  function isProfileLink(link) {
+    try {
+      const parts = normalizePath(new URL(link.href, location.origin).pathname).split("/").filter(Boolean);
+      return parts.length === 1 && usernamePattern.test(parts[0]) && !reservedPaths.has(parts[0].toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  // Instagram keeps several (often hidden) role="dialog" nodes in the page. Use the one that
+  // actually holds the followers/following list: the dialog with the most profile links.
+  function findListDialog() {
+    let best = null;
+    let bestCount = 0;
+    for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+      if (panel?.contains(dialog)) continue;
+      const count = [...dialog.querySelectorAll("a[href]")].filter(isProfileLink).length;
+      if (count > bestCount) {
+        best = dialog;
+        bestCount = count;
+      }
+    }
+    return best;
+  }
+
   function extractVisiblePeople() {
-    const dialogs = [...document.querySelectorAll('[role="dialog"]')];
-    const root = dialogs.at(-1);
+    const root = findListDialog();
     if (!root) return [];
     const found = new Map();
     root.querySelectorAll("a[href]").forEach((link) => {
@@ -136,9 +170,11 @@
       ? `Cool-down · safety risk ${latestRisk.score}%`
       : session.paused
         ? `Paused · ${session.people.size} collected`
-        : session.people.size
-          ? "Scroll manually, then save when ready"
-          : "Waiting for Instagram’s list…";
+        : session.autoScroll
+          ? session.autoStatus || "Auto-scrolling…"
+          : session.people.size
+            ? "Scroll manually or press Auto-scroll, then save"
+            : "Waiting for Instagram’s list…";
     if (status.textContent !== nextStatus) status.textContent = nextStatus;
     renderRiskMeter();
   }
@@ -156,10 +192,12 @@
     panel?.remove();
     observer?.disconnect();
     clearInterval(scanTimer);
+    clearTimeout(autoScrollTimer);
     session = null;
     panel = null;
     observer = null;
     scanTimer = null;
+    autoScrollTimer = null;
   }
 
   function sendSnapshot(payload) {
@@ -200,7 +238,7 @@
 
   function openInstagramList(type, profileUsername) {
     const wantedPath = `/${profileUsername}/${type}`;
-    if (pathsMatch(location.pathname, wantedPath) && document.querySelector('[role="dialog"]')) return true;
+    if (pathsMatch(location.pathname, wantedPath) && findListDialog()) return true;
     const link = [...document.querySelectorAll("a[href]")].find((candidate) => {
       try { return pathsMatch(new URL(candidate.href, location.origin).pathname, wantedPath); } catch { return false; }
     });
@@ -209,10 +247,149 @@
     return true;
   }
 
+  // ---- Auto-scroll -------------------------------------------------------
+  // Scrolls Instagram's list dialog for the user, paced so the number of list loads
+  // stays a little under InstaStore.REQUEST_LIMITS. That keeps it from ever tripping
+  // the volume cool-down, at the cost of being slow on very large lists.
+  const AUTO_SCROLL_HEADROOM = 2;
+  const AUTO_SCROLL_STALL_LIMIT = 8;
+
+  function findListScroller() {
+    const dialog = findListDialog();
+    if (!dialog) return null;
+    // The list's scroll box is a scrollable element inside the dialog that contains the rows.
+    const candidates = [dialog, ...dialog.querySelectorAll("div, ul, section")].filter((el) => {
+      if (el.scrollHeight <= el.clientHeight + 20 || el.clientHeight < 100) return false;
+      const overflowY = getComputedStyle(el).overflowY;
+      return overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+    });
+    const withRows = candidates.filter((el) => [...el.querySelectorAll("a[href]")].some(isProfileLink));
+    return (withRows.length ? withRows : candidates)
+      .sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || null;
+  }
+
+  // Returns how long to wait before the next scroll is within the request budget (0 = go now).
+  function autoScrollBudgetWait() {
+    const limits = (typeof InstaStore !== "undefined" && InstaStore.REQUEST_LIMITS) || { perMinute: 8, perTenMinutes: 25, perHour: 80 };
+    const now = Date.now();
+    session.scrollTimes = session.scrollTimes.filter((t) => now - t < 60 * 60 * 1000);
+    const windows = [
+      [60 * 1000, limits.perMinute, latestRisk.last60 || 0],
+      [10 * 60 * 1000, limits.perTenMinutes, latestRisk.last10m || 0],
+      [60 * 60 * 1000, limits.perHour, latestRisk.lastHour || 0]
+    ];
+    let wait = 0;
+    for (const [ms, limit, observed] of windows) {
+      const cap = limit - AUTO_SCROLL_HEADROOM;
+      const own = session.scrollTimes.filter((t) => now - t < ms);
+      if (Math.max(own.length, observed) < cap) continue;
+      // Wait until our oldest scroll in this window ages out (or re-check shortly if the
+      // pressure came from requests we did not make).
+      const until = own.length >= cap ? own[own.length - cap] + ms - now : 15000;
+      wait = Math.max(wait, until + 500);
+    }
+    return wait;
+  }
+
+  function setAutoStatus(message) {
+    if (!session) return;
+    session.autoStatus = message;
+    const status = panel?.querySelector("[data-status]");
+    if (status && status.textContent !== message && !session.paused && !session.cooldown) status.textContent = message;
+  }
+
+  function updateAutoButton() {
+    const button = panel?.querySelector("[data-auto]");
+    if (!button || !session) return;
+    button.textContent = session.autoScroll ? "Stop auto" : "Auto-scroll";
+    button.disabled = session.cooldown;
+    button.setAttribute("aria-pressed", String(Boolean(session.autoScroll)));
+  }
+
+  function stopAutoScroll(message) {
+    if (!session) return;
+    session.autoScroll = false;
+    clearTimeout(autoScrollTimer);
+    autoScrollTimer = null;
+    updateAutoButton();
+    const status = panel?.querySelector("[data-status]");
+    if (status && message) status.textContent = message;
+  }
+
+  function scheduleAutoScroll(ms) {
+    clearTimeout(autoScrollTimer);
+    autoScrollTimer = setTimeout(runAutoScroll, ms);
+  }
+
+  function runAutoScroll() {
+    autoScrollTimer = null;
+    if (!session?.autoScroll || session.paused || session.cooldown) return;
+    if (latestRisk.blocked) {
+      enterCooldown(latestRisk.advice);
+      return;
+    }
+    refreshPanel();
+    const scroller = findListScroller();
+    if (!scroller) {
+      setAutoStatus(`Open the ${session.type} list to start auto-scroll…`);
+      scheduleAutoScroll(1500);
+      return;
+    }
+    const budgetWait = autoScrollBudgetWait();
+    if (budgetWait > 0) {
+      setAutoStatus(`Pacing for safety · ${session.people.size} collected · next in ${Math.ceil(budgetWait / 1000)}s`);
+      scheduleAutoScroll(Math.min(budgetWait, 5000));
+      return;
+    }
+
+    const beforeCount = session.people.size;
+    const beforeHeight = scroller.scrollHeight;
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+    session.scrollTimes.push(Date.now());
+    queueActivity({ kind: "scroll" });
+    setAutoStatus(`Auto-scrolling · ${beforeCount} collected`);
+
+    const delay = (latestRisk.delayMs || 2600) + Math.floor(Math.random() * (latestRisk.jitterMs || 1400));
+    autoScrollTimer = setTimeout(() => {
+      autoScrollTimer = null;
+      if (!session?.autoScroll || session.paused || session.cooldown) return;
+      refreshPanel();
+      const grew = session.people.size > beforeCount || (findListScroller()?.scrollHeight || 0) > beforeHeight;
+      if (grew) {
+        session.stalled = 0;
+      } else {
+        session.stalled += 1;
+        // A scroll that loaded nothing did not cost a list request.
+        session.scrollTimes.pop();
+      }
+      if (session.people.size > 0 && session.stalled >= AUTO_SCROLL_STALL_LIMIT) {
+        stopAutoScroll(`Reached the end · ${session.people.size} collected · saving…`);
+        setTimeout(finishCapture, 800);
+        return;
+      }
+      runAutoScroll();
+    }, delay);
+  }
+
+  function toggleAutoScroll() {
+    if (!session || session.cooldown) return;
+    if (session.autoScroll) {
+      stopAutoScroll(`Auto-scroll stopped · ${session.people.size} collected`);
+      return;
+    }
+    session.autoScroll = true;
+    session.stalled = 0;
+    if (session.paused) togglePause();
+    updateAutoButton();
+    setAutoStatus("Starting auto-scroll…");
+    scheduleAutoScroll(300);
+  }
+
   function enterCooldown(reason) {
     if (!session) return;
     session.paused = true;
     session.cooldown = true;
+    stopAutoScroll();
     const button = panel?.querySelector("[data-pause]");
     if (button) {
       button.textContent = "Cool-down";
@@ -230,7 +407,10 @@
     button.textContent = session.paused ? "Resume" : "Pause";
     panel.querySelector("[data-status]").textContent = session.paused
       ? `Paused · ${session.people.size} collected`
-      : "Scroll manually, then save when ready";
+      : session.autoScroll
+        ? "Resuming auto-scroll…"
+        : "Scroll manually or press Auto-scroll, then save";
+    if (!session.paused && session.autoScroll) scheduleAutoScroll(300);
   }
 
   function buildPanel(title, statusText) {
@@ -241,7 +421,7 @@
       <div class="is-capture-main">
         <div class="is-capture-mark">IS</div>
         <div class="is-capture-copy"><strong>${title}</strong><span><b data-count>0</b> unique accounts seen</span><small data-status aria-live="polite">${statusText}</small></div>
-        <div class="is-capture-actions"><button class="is-pause" data-pause>Pause</button><button class="is-cancel" data-cancel>Cancel</button><button data-finish>Save</button></div>
+        <div class="is-capture-actions"><button class="is-auto" data-auto aria-pressed="false">Auto-scroll</button><button class="is-pause" data-pause>Pause</button><button class="is-cancel" data-cancel>Cancel</button><button data-finish>Save</button></div>
       </div>
       <div class="is-risk" data-risk data-level="low">
         <div class="is-risk-top"><span>Account-safety risk</span><b data-risk-score>0% Low</b></div>
@@ -252,6 +432,7 @@
     panel.querySelector("[data-finish]").addEventListener("click", finishCapture);
     panel.querySelector("[data-cancel]").addEventListener("click", cancelCapture);
     panel.querySelector("[data-pause]").addEventListener("click", togglePause);
+    panel.querySelector("[data-auto]").addEventListener("click", toggleAutoScroll);
   }
 
   async function startCapture(type, profileUsername, shouldOpenList = false) {
@@ -263,7 +444,7 @@
     if (typeof InstaStore !== "undefined") {
       try { latestRisk = await InstaStore.getRisk(); } catch { /* keep last risk */ }
     }
-    session = { type, profileUsername, people: new Map(), paused: false, cooldown: false };
+    session = { type, profileUsername, people: new Map(), paused: false, cooldown: false, autoScroll: false, autoStatus: "", stalled: 0, scrollTimes: [] };
     buildPanel(`Capturing ${type}`, latestRisk.blocked ? "Scan paused for account safety" : "Opening Instagram’s list…");
     if (latestRisk.blocked) {
       enterCooldown(latestRisk.advice);
@@ -280,7 +461,14 @@
   }
 
   function inspectInstagramSignals() {
-    const visible = `${document.title} ${text(document.querySelector("main"))} ${text(document.querySelector('[role="dialog"]'))}`.slice(0, 4000);
+    // Only read Instagram's own warning surfaces. Scanning all of <main> matched post
+    // captions/comments (e.g. "try again later") and wrongly locked capture for hours.
+    const onCheckpointPage = /^\/(challenge|accounts\/suspended)\b/i.test(location.pathname);
+    const surfaces = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"]')]
+      .filter((node) => !panel?.contains(node))
+      .map((node) => text(node).slice(0, 1500));
+    if (onCheckpointPage) surfaces.push(text(document.querySelector("main")));
+    const visible = `${document.title} ${surfaces.join(" ")}`.slice(0, 6000);
     if (checkpointPattern.test(visible)) {
       latestRisk = { ...latestRisk, score: Math.max(latestRisk.score, 92), level: "critical", label: "Critical", blocked: true, advice: "Instagram asked for a security check. Stop scanning and wait before loading more lists." };
       if (activeWarning !== "checkpoint") queueActivity({ kind: "signal", type: "checkpoint" });
@@ -334,9 +522,16 @@
 
   function startRequestWatch() {
     try {
+      const recentUrls = new Map();
       const performanceObserver = new PerformanceObserver((list) => {
+        const now = Date.now();
+        for (const [url, seenAt] of recentUrls) if (now - seenAt > 30000) recentUrls.delete(url);
         for (const entry of list.getEntries()) {
-          if (looksLikeListApi(entry.name)) queueActivity({ kind: "request", source: "network" });
+          if (!looksLikeListApi(entry.name)) continue;
+          // The same page of a list fetched twice (retry/prefetch) is one load, not two.
+          if (recentUrls.has(entry.name)) continue;
+          recentUrls.set(entry.name, now);
+          queueActivity({ kind: "request", source: "network" });
         }
       });
       performanceObserver.observe({ type: "resource", buffered: true });

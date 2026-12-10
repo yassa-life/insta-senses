@@ -18,17 +18,20 @@
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   backdrop-filter: blur(16px);
 }
-.is-capture-main { display:flex; align-items:center; gap:12px; }
+.is-capture-main { display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px; }
 .is-capture-mark { display:grid; place-items:center; width:40px; height:40px; flex:0 0 auto; border-radius:12px 12px 12px 4px; font-weight:800; background:linear-gradient(145deg,#287d78 0 48%,#122238 49%); }
-.is-capture-copy { display:flex; flex:1; min-width:0; flex-direction:column; }
+.is-capture-copy { display:flex; flex:1 1 200px; min-width:0; flex-direction:column; }
 .is-capture-copy strong { font-size:14px; }
 .is-capture-copy span { color:#b9b4c6; font-size:12px; }
 .is-capture-copy small { margin-top:2px; overflow:hidden; color:#888193; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
-.is-capture-actions { display:flex; gap:6px; }
+.is-capture-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-left:auto; }
 .is-capture-panel button { all:unset; cursor:pointer; padding:9px 11px; border-radius:10px; color:#1b1523; background:#fff; font-weight:700; white-space:nowrap; }
 .is-capture-panel .is-cancel { padding-inline:7px; color:#b9b4c6; background:transparent; font-weight:500; }
 .is-capture-panel .is-pause { padding-inline:7px; color:#e4dce8; background:#ffffff12; font-weight:600; }
 .is-capture-panel .is-pause:disabled { opacity:.55; cursor:not-allowed; }
+.is-capture-panel .is-auto { padding-inline:9px; color:#fff; background:#287d78; font-weight:700; }
+.is-capture-panel .is-auto[aria-pressed="true"] { background:#f0c35a; color:#1b1523; }
+.is-capture-panel .is-auto:disabled { opacity:.55; cursor:not-allowed; }
 .is-capture-panel button:focus-visible { outline:3px solid #f3c969; outline-offset:2px; }
 .is-risk { display:flex; flex-direction:column; gap:6px; padding:10px 11px; border-radius:12px; background:#ffffff10; }
 .is-risk-top { display:flex; justify-content:space-between; align-items:center; color:#d9d0e0; font-size:10px; letter-spacing:.3px; }

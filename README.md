@@ -43,7 +43,7 @@ Dashboard compares snapshots in the browser
 
 The extension only collects accounts that Instagram has rendered in the open
 followers or following dialog. During a live capture, you scroll the list
-manually and choose when to save. For a large account, importing the
+yourself or press **Auto-scroll** in the capture panel, and choose when to save. For a large account, importing the
 official Instagram JSON export is faster and avoids loading the complete list
 through Instagram's interface.
 
@@ -76,7 +76,10 @@ the Insta Senses toolbar icon.
 1. Open the Instagram profile you want to inspect.
 2. Select the Insta Senses toolbar icon.
 3. Choose **Capture followers** or **Capture following**.
-4. Scroll the Instagram list manually while the capture panel is visible.
+4. Scroll the Instagram list yourself, or press **Auto-scroll** in the capture
+   panel to have it scroll for you. Auto-scroll is paced to stay under the
+   request ceilings, stops for cool-downs, and saves automatically when the list
+   stops growing. Press **Stop auto** to take over again.
 5. Use **Save** when ready, or use **Pause** or **Cancel**.
 6. Select **View insights** to open the dashboard.
 
@@ -123,14 +126,22 @@ or cancelling Instagram's confirmation leaves the stored snapshot unchanged.
 
 ## Import Instagram data
 
-For large accounts, use Instagram's official information download instead of a
-live scan.
+This is the safest way to use Insta Senses and the recommended one. Instagram
+builds the export itself, so the extension sends no requests and automates
+nothing — there is no ban or warning risk, and it covers lists of any size.
 
-1. Request your Instagram information in JSON format from Meta's Accounts
-   Center.
-2. Extract the downloaded archive.
-3. In Insta Senses, open **View insights → History → Import JSON**.
-4. Select `followers_*.json`, `following.json`, or both.
+1. Open [Accounts Center → Export your information](https://accountscenter.instagram.com/info_and_permissions/dyi/)
+   and choose **Create export → Export to device** for your Instagram account.
+2. Under **Customize information**, select only **Followers and following**.
+   Set **Date range** to **All time** and **Format** to **JSON** (HTML also works).
+3. Download the ZIP when Instagram emails you that it is ready.
+4. In Insta Senses, open **View insights → History → Import Instagram ZIP**
+   (or the popup's *import Instagram's own export* link) and select the ZIP.
+   No need to extract it.
+
+The account name is read from the ZIP's filename (`instagram-<username>-…zip`).
+You can also select the extracted `followers_*.json/html` and
+`following.json/html` files directly.
 
 Instagram may split followers across files such as `followers_1.json` and
 `followers_2.json`. Insta Senses combines the selected files, removes
@@ -173,16 +184,20 @@ if you want to preserve your history.
 - The extension uses the Instagram page already open in your browser.
 - It does not call a private or undocumented Instagram API.
 - It does not automate follows, likes, comments, messages, or removals.
-- The extension never scrolls a list automatically; capture follows your manual scrolling.
-- Conservative request ceilings and visible Instagram warning signals trigger a temporary cool-down.
+- The extension only scrolls a list automatically after you press **Auto-scroll**, and paces those scrolls below its own request ceilings.
+- Request ceilings of 20 list loads per minute, 60 per 10 minutes and 150 per hour
+  (well below the 200-per-11-minutes budget the open-source Instaloader tool uses)
+  trigger a pause sized to the breach: 3 minutes, 15 minutes or 1 hour.
+- Visible Instagram warnings trigger longer cool-downs: 6 hours for a throttle
+  message and 24 hours for a security check.
 - Large lists are better handled through official JSON import.
 
 The displayed risk percentage is a local heuristic based on observed request
 volume, capture activity, unfollow opens, and visible throttle or checkpoint
 messages. It cannot predict Instagram's private enforcement systems or
 guarantee that an account will not be restricted. There is no safe automated
-rate that Instagram publishes, so the extension favors manual capture and
-official JSON import over attempts to imitate human behavior.
+rate that Instagram publishes, so auto-scroll is deliberately slow and stays
+opt-in; official JSON import remains the safest option for large lists.
 
 ## Browser permissions
 
@@ -205,6 +220,7 @@ websites.
 | `content.js`, `content.css` | Instagram list detection and capture panel |
 | `background.js` | Background message handling and dashboard opening |
 | `store.js` | Storage, normalization, comparison, and risk assessment |
+| `importer.js` | Reads Instagram's export ZIP, JSON and HTML files |
 | `dashboard.html`, `dashboard.css`, `dashboard.js` | Insights, people, history, import, and backup UI |
 | `tests/store.test.js` | Automated tests for core storage behavior |
 | `icons/` | Extension icons |
@@ -255,10 +271,10 @@ After changing extension files:
 Before publishing a change, verify:
 
 - The popup detects an Instagram profile.
-- Followers and following captures can start, pause, save, and cancel without automatic scrolling.
+- Followers and following captures can start, pause, save, and cancel, both with manual scrolling and with Auto-scroll.
 - Separate Instagram profiles do not share dashboard snapshots.
 - Snapshot comparisons produce the expected added and removed accounts.
-- Instagram JSON import accepts split follower files.
+- Instagram export import accepts the ZIP, split follower files, and JSON or HTML formats.
 - Insta Senses backups export and restore successfully.
 - Search, filters, keyboard focus, and mobile layouts remain usable.
 - All automated tests and syntax checks pass.
@@ -291,9 +307,11 @@ data still work; only the old image is unavailable.
 
 Confirm that:
 
-- The files use JSON rather than HTML format.
-- Their names contain `followers` or `following`.
-- You selected the extracted JSON files, not the original ZIP archive.
+- The export included **Followers and following** (other categories are ignored).
+- Extracted files keep Instagram's names: `followers_1.json`, `following.json`
+  (or the `.html` equivalents).
+- Very large full-account exports (over 4 GB, ZIP64) cannot be read as a ZIP;
+  extract them and select the followers/following files instead.
 
 ### Account detection stopped working
 

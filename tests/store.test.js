@@ -127,3 +127,47 @@ test("persists a long cooldown after an Instagram throttle signal", async () => 
   assert.equal(risk.blocked, true);
   assert.ok(risk.cooldownUntil >= before + 6 * 60 * 60 * 1000);
 });
+
+test("does not keep extending a volume cooldown while it is already running", async () => {
+  const now = Date.now();
+  const cooldownUntil = now + 10 * 60 * 1000;
+  storage.activityLog = {
+    requests: [],
+    scrolls: [],
+    captures: [],
+    unfollows: [],
+    signals: [],
+    cooldownUntil,
+    policy: 2
+  };
+  const risk = await InstaStore.recordEvents([{ kind: "unfollow", username: "someone" }]);
+  assert.equal(risk.blocked, true);
+  assert.equal(risk.cooldownUntil, cooldownUntil);
+});
+
+test("a short burst over the per-minute limit pauses for minutes, not an hour", async () => {
+  const now = Date.now();
+  const burst = Array.from({ length: InstaStore.REQUEST_LIMITS.perMinute }, () => ({ kind: "request", t: now - 5_000 }));
+  const risk = await InstaStore.recordEvents(burst);
+  assert.equal(risk.blocked, true);
+  assert.equal(risk.volumeWindow, "minute");
+  assert.ok(risk.cooldownUntil - now <= InstaStore.COOLDOWNS.minute + 1_000);
+  assert.ok(risk.cooldownUntil - now < 10 * 60 * 1000);
+});
+
+test("normal capture pace (12 list loads in 2 minutes) is not blocked", () => {
+  const now = Date.now();
+  const requests = Array.from({ length: 12 }, (_, i) => ({ kind: "request", t: now - i * 10_000 }));
+  const risk = InstaStore.assessRisk({ requests, scrolls: [], captures: [], unfollows: [], signals: [], cooldownUntil: 0, policy: 2 }, now);
+  assert.equal(risk.blocked, false);
+});
+
+test("drops cool-downs set under the old limits but keeps Instagram warning cool-downs", async () => {
+  const now = Date.now();
+  storage.activityLog = { requests: [], scrolls: [], captures: [], unfollows: [], signals: [], cooldownUntil: now + 45 * 60 * 1000 };
+  assert.equal((await InstaStore.getRisk()).blocked, false);
+  storage.activityLog = { requests: [], scrolls: [], captures: [], unfollows: [], signals: [{ kind: "signal", type: "throttle", t: now - 60_000 }], cooldownUntil: now + 45 * 60 * 1000 };
+  const risk = await InstaStore.getRisk();
+  assert.equal(risk.blocked, true);
+  assert.ok(risk.cooldownUntil > now + 5 * 60 * 60 * 1000);
+});

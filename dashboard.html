@@ -61,13 +61,29 @@
     </section>
 
     <section class="view" id="historyView">
-      <div class="section-heading"><div><span class="kicker">Local snapshots</span><h2>Capture history</h2></div><div class="history-actions"><button class="outline-button primary-outline" id="importButton">Import JSON</button><button class="outline-button" id="exportButton">Back up snapshots</button><input id="importInput" type="file" accept=".json,application/json" multiple hidden></div></div>
-      <p class="import-help" id="importHelp" aria-live="polite">Import an Insta Senses backup, or select Instagram’s <b>followers_*.json</b> and <b>following.json</b> files for a fast capture.</p>
+      <div class="section-heading"><div><span class="kicker">Local snapshots</span><h2>Capture history</h2></div><div class="history-actions"><button class="outline-button primary-outline" id="importButton">Import file</button><button class="outline-button" id="exportButton">Back up snapshots</button><input id="importInput" type="file" accept=".zip,.json,.html,application/zip,application/json,text/html" multiple hidden></div></div>
+      <article class="export-guide" id="exportGuide">
+        <div class="export-guide-copy">
+          <span class="kicker">Safest way · zero Instagram requests</span>
+          <h3>Import Instagram’s own export</h3>
+          <p>Instagram builds this file itself, so nothing here loads lists or automates your account — there is no ban or warning risk. It includes your full followers and following lists, however large.</p>
+          <ol>
+            <li>Open <a href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Accounts Center → Export your information ↗</a> and choose <b>Create export</b>.</li>
+            <li>Pick your Instagram account, then <b>Export to device</b>.</li>
+            <li>Under <b>Customize information</b>, select only <b>Followers and following</b>. Set <b>Date range</b> to <b>All time</b> and <b>Format</b> to <b>JSON</b> (HTML also works).</li>
+            <li>When Instagram emails you that it’s ready (usually minutes), download the ZIP.</li>
+            <li>Import the ZIP here — no need to extract it.</li>
+          </ol>
+        </div>
+        <button class="guide-import-button" id="guideImportButton">Import Instagram ZIP</button>
+      </article>
+      <p class="import-help" id="importHelp" aria-live="polite">Accepts Instagram’s export ZIP, its <b>followers_*.json/html</b> and <b>following.json/html</b> files, or an Insta Senses backup.</p>
       <div class="history-list" id="historyList"></div>
     </section>
     <footer>Insta Senses is not affiliated with Instagram or Meta. No automated follow, unfollow, or private API requests.</footer>
   </main>
   <script src="store.js"></script>
+  <script src="importer.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

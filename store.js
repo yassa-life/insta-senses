@@ -79,26 +79,51 @@ globalThis.InstaStore = (() => {
   }
 
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const REQUEST_LIMITS = Object.freeze({ perMinute: 8, perTenMinutes: 25, perHour: 80 });
-  const COOLDOWNS = Object.freeze({ volume: 60 * 60 * 1000, throttle: 6 * 60 * 60 * 1000, checkpoint: DAY_MS });
+  // Followers/following list loads we allow. For reference, the open-source Instaloader
+  // tool allows 200 requests per query type per 11 minutes (and 199 per 30 minutes on the
+  // app API) before Instagram answers "429 Too Many Requests"; these stay well below that.
+  const REQUEST_LIMITS = Object.freeze({ perMinute: 20, perTenMinutes: 60, perHour: 150 });
+  // A short burst only needs a short pause; only sustained volume earns a long one.
+  const COOLDOWNS = Object.freeze({
+    minute: 3 * 60 * 1000,
+    tenMinutes: 15 * 60 * 1000,
+    hour: 60 * 60 * 1000,
+    throttle: 6 * 60 * 60 * 1000,
+    checkpoint: DAY_MS
+  });
+  // Bumped when the limits change, so cool-downs computed under old rules are dropped.
+  const ACTIVITY_POLICY = 2;
   const emptyActivity = () => ({
     requests: [],
     scrolls: [],
     captures: [],
     unfollows: [],
     signals: [],
-    cooldownUntil: 0
+    cooldownUntil: 0,
+    policy: ACTIVITY_POLICY
   });
+
+  // Cool-down that Instagram's own warnings still justify (used when migrating old logs).
+  function signalCooldownUntil(signals = []) {
+    return signals.reduce((until, item) => {
+      if (item.type === "throttle") return Math.max(until, item.t + COOLDOWNS.throttle);
+      if (item.type === "checkpoint" || item.type === "challenge") return Math.max(until, item.t + COOLDOWNS.checkpoint);
+      return until;
+    }, 0);
+  }
 
   function pruneActivity(log = emptyActivity(), now = Date.now()) {
     const keep = (items, limit) => (items || []).filter((item) => now - item.t < DAY_MS).slice(-limit);
+    const signals = keep(log.signals, 40);
+    const migrated = log.policy !== ACTIVITY_POLICY;
     return {
-      requests: keep(log.requests, 400),
+      requests: keep(log.requests, 600),
       scrolls: keep(log.scrolls, 400),
       captures: keep(log.captures, 40),
       unfollows: keep(log.unfollows, 80),
-      signals: keep(log.signals, 40),
-      cooldownUntil: Number(log.cooldownUntil) || 0
+      signals,
+      cooldownUntil: migrated ? signalCooldownUntil(signals) : Number(log.cooldownUntil) || 0,
+      policy: ACTIVITY_POLICY
     };
   }
 
@@ -118,17 +143,26 @@ globalThis.InstaStore = (() => {
     const unfollowsHour = countSince(data.unfollows, 60 * 60 * 1000);
     const recentThrottle = data.signals.some((item) => item.type === "throttle" && now - item.t < COOLDOWNS.throttle);
     const recentCheckpoint = data.signals.some((item) => (item.type === "checkpoint" || item.type === "challenge") && now - item.t < COOLDOWNS.checkpoint);
-    const volumeLimit = last60 >= REQUEST_LIMITS.perMinute
-      || last10m >= REQUEST_LIMITS.perTenMinutes
-      || lastHour >= REQUEST_LIMITS.perHour;
+    // Longest window that is over its limit decides how long the pause lasts.
+    const volumeWindow = lastHour >= REQUEST_LIMITS.perHour
+      ? "hour"
+      : last10m >= REQUEST_LIMITS.perTenMinutes
+        ? "tenMinutes"
+        : last60 >= REQUEST_LIMITS.perMinute
+          ? "minute"
+          : null;
+    const volumeLimit = Boolean(volumeWindow);
     const cooling = data.cooldownUntil > now;
 
-    let score = 0;
-    score += Math.min(32, last60 * 1.4);
-    score += Math.min(22, last10m * 0.18);
-    score += Math.min(12, lastHour * 0.05);
-    score += Math.min(12, scrolls10m * 0.12);
-    score += Math.min(12, captures24 * 3.5);
+    // Volume score = how close the busiest window is to its limit (0–70).
+    const usage = Math.max(
+      last60 / REQUEST_LIMITS.perMinute,
+      last10m / REQUEST_LIMITS.perTenMinutes,
+      lastHour / REQUEST_LIMITS.perHour
+    );
+    let score = Math.min(70, usage * 70);
+    score += Math.min(6, scrolls10m * 0.05);
+    score += Math.min(8, captures24 * 2);
     score += Math.min(12, unfollowsHour * 4);
     if (recentThrottle) score += 38;
     if (recentCheckpoint) score += 50;
@@ -142,9 +176,9 @@ globalThis.InstaStore = (() => {
     const blocked = level === "critical" || cooling;
     const waitMs = Math.max(0, data.cooldownUntil - now);
     const advice = blocked
-      ? `Account-safety risk is high. Stop loading lists for ${formatWait(waitMs || COOLDOWNS.volume)}. Import official JSON instead of capturing.`
+      ? `Account-safety pause: stop loading lists for ${formatWait(waitMs || COOLDOWNS[volumeWindow] || COOLDOWNS.minute)}. Collected accounts are kept — Save them any time.`
       : level === "high"
-        ? "Request volume is heavy. The scan will crawl slower, and huge lists are safer via JSON import."
+        ? "Request volume is getting close to the limit. Auto-scroll is slowing down to stay under it."
         : level === "moderate"
           ? "Activity is picking up. Insta Senses is using a safer scroll pace."
           : "Pace looks close to normal browsing.";
@@ -164,6 +198,7 @@ globalThis.InstaStore = (() => {
       blocked,
       cooling,
       volumeLimit,
+      volumeWindow,
       waitMs,
       cooldownUntil: data.cooldownUntil,
       advice
@@ -194,8 +229,10 @@ globalThis.InstaStore = (() => {
       ? COOLDOWNS.checkpoint
       : sawThrottle
         ? COOLDOWNS.throttle
-        : risk.level === "critical"
-          ? COOLDOWNS.volume
+        // Only start a volume cool-down when it is not already running; otherwise every
+        // event recorded during a cool-down would push the end time out again forever.
+        : risk.level === "critical" && !risk.cooling
+          ? COOLDOWNS[risk.volumeWindow] || COOLDOWNS.minute
           : 0;
     if (cooldownMs) current.cooldownUntil = Math.max(current.cooldownUntil, now + cooldownMs);
     await set({ activityLog: pruneActivity(current, now) });
@@ -206,5 +243,5 @@ globalThis.InstaStore = (() => {
     return assessRisk(await loadActivity());
   }
 
-  return { get, set, remove, saveSnapshot, compare, latestOf, getDashboardData, normalize, normalizeUsername, assessRisk, recordEvents, getRisk, loadActivity, REQUEST_LIMITS };
+  return { get, set, remove, saveSnapshot, compare, latestOf, getDashboardData, normalize, normalizeUsername, assessRisk, recordEvents, getRisk, loadActivity, REQUEST_LIMITS, COOLDOWNS };
 })();
