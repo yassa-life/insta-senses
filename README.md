@@ -22,7 +22,8 @@ use a private Instagram API.
 - Back up and restore Insta Senses snapshots as JSON.
 - Review people with search and relationship filters.
 - Open profiles for manual review or unfollow confirmation.
-- Stop capture at conservative request limits when local activity signals indicate elevated risk.
+- Pace auto-scroll under conservative request limits, and pause and resume in place when a limit is reached.
+- Mark incomplete captures as partial so they never report people as lost.
 - Keep all captured data in the browser's local extension storage.
 - Use a responsive, keyboard-accessible dashboard with reduced-motion support.
 
@@ -78,9 +79,11 @@ the Insta Senses toolbar icon.
 3. Choose **Capture followers** or **Capture following**.
 4. Scroll the Instagram list yourself, or press **Auto-scroll** in the capture
    panel to have it scroll for you. Auto-scroll is paced to stay under the
-   request ceilings, stops for cool-downs, and saves automatically when the list
-   stops growing. Press **Stop auto** to take over again.
-5. Use **Save** when ready, or use **Pause** or **Cancel**.
+   request ceilings, waits out volume pauses and continues from the same place,
+   and saves automatically at the end of the list. Keep the tab visible while it
+   runs. Press **Stop auto-scroll** to take over again.
+5. Use **Save** when ready, or use **Pause** or **Cancel**. Saving before the end
+   stores a *partial* list, which comparisons ignore when a full one exists.
 6. Select **View insights** to open the dashboard.
 
 Capturing both followers and following enables mutual and follow-back insights.
@@ -91,7 +94,7 @@ The dashboard's **Overview** page lets you select a starting and ending
 snapshot. It calculates:
 
 - New followers
-- Lost followers
+- Lost followers (partial captures are left out)
 - Newly followed accounts
 - Accounts you stopped following
 
@@ -139,7 +142,8 @@ nothing — there is no ban or warning risk, and it covers lists of any size.
    (or the popup's *import Instagram's own export* link) and select the ZIP.
    No need to extract it.
 
-The account name is read from the ZIP's filename (`instagram-<username>-…zip`).
+The account name and export date are read from the ZIP's filename
+(`instagram-<username>-<date>-…zip`), so an older export is filed under its own day.
 You can also select the extracted `followers_*.json/html` and
 `following.json/html` files directly.
 
@@ -188,8 +192,12 @@ if you want to preserve your history.
 - Request ceilings of 20 list loads per minute, 60 per 10 minutes and 150 per hour
   (well below the 200-per-11-minutes budget the open-source Instaloader tool uses)
   trigger a pause sized to the breach: 3 minutes, 15 minutes or 1 hour.
+- If Instagram answers a list request with HTTP 429, capture waits 30 minutes, and
+  30 minutes longer for each further 429 that day, then continues where it stopped.
 - Visible Instagram warnings trigger longer cool-downs: 6 hours for a throttle
-  message and 24 hours for a security check.
+  message and 24 hours for a security check. These never resume on their own.
+- There is no bypass for Instagram's own limits. The official export is the way to
+  avoid them, because it loads no lists.
 - Large lists are better handled through official JSON import.
 
 The displayed risk percentage is a local heuristic based on observed request
@@ -204,6 +212,8 @@ opt-in; official JSON import remains the safest option for large lists.
 | Permission | Why it is needed |
 | --- | --- |
 | `storage` | Saves snapshots, the active profile, and local activity signals. |
+| `unlimitedStorage` | Lets large lists be stored without hitting the browser's 10 MB limit. |
+| `scripting` | Connects to Instagram tabs that were open before the extension was loaded. |
 | `tabs` | Finds the active Instagram tab and opens the insights dashboard. |
 | `https://www.instagram.com/*` | Runs the capture interface on Instagram pages. |
 | `https://instagram.com/*` | Supports Instagram URLs without the `www` prefix. |
@@ -283,9 +293,7 @@ Before publishing a change, verify:
 
 ### The popup says “Open Instagram”
 
-Open an Instagram profile page in the active tab and refresh it. If the
-extension was just installed or reloaded, existing Instagram tabs must also be
-refreshed so the content script can start.
+Open an Instagram profile page in the active tab, then open the popup again.
 
 ### The scan is waiting for Instagram's list
 
@@ -294,9 +302,20 @@ its navigation or delays rendering the dialog.
 
 ### A capture stops or enters cool-down
 
-The extension detected elevated local activity or an Instagram throttle signal.
-Stop loading lists, wait for the displayed cool-down, or import the official
-JSON download instead.
+The panel shows why and for how long. Leave the tab and list open: volume and HTTP 429
+pauses continue from the same place, and auto-scroll restarts by itself. After an
+Instagram warning, wait and then press **Auto-scroll** yourself. Closing the list means
+starting from the top again. To skip the wait, import the official export instead.
+
+### Auto-scroll says Instagram stopped loading
+
+Instagram stopped sending accounts well before the count on the profile. Wait a few
+minutes and press **Auto-scroll** to continue, or save what you have as a partial list.
+
+### Old snapshots show people as lost who still follow
+
+Versions before partial captures were tracked could store an incomplete list as a full
+one. Delete it under **History**.
 
 ### Profile pictures show initials
 

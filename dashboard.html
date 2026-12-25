@@ -3,84 +3,101 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Insta Senses — Insights</title>
+  <title>Insta Senses insights</title>
   <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><div class="brand-mark" aria-hidden="true">IS</div><div><b>Insta Senses</b><span>Follower insights</span></div></div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">IS</span><b>Insta Senses</b></div>
     <nav aria-label="Insights sections">
-      <button class="nav-item active" data-view="overview" aria-current="page"><span aria-hidden="true">⌁</span>Overview</button>
-      <button class="nav-item" data-view="people"><span aria-hidden="true">♙</span>People</button>
-      <button class="nav-item" data-view="history"><span aria-hidden="true">◴</span>History</button>
+      <button class="nav-item" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Overview</button>
+      <button class="nav-item" data-view="people"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>People</button>
+      <button class="nav-item" data-view="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>History</button>
     </nav>
-    <div class="privacy"><span>◇</span><div><b>Private by design</b><p>Your snapshots stay in this browser.</p></div></div>
+    <p class="privacy">Your snapshots stay in this browser</p>
   </aside>
   <main>
-    <section class="hero">
-      <div class="hero-glow"></div>
-      <div class="hero-top"><div><span class="hero-label">Instagram insights</span><h1 id="heroUsername">Your account</h1><p>Understand your circle without automating your account.</p></div><button id="openInstagram">Open Instagram <span aria-hidden="true">↗</span></button></div>
-      <div class="hero-counts"><div><strong id="followersCount">0</strong><span>Followers captured</span></div><i></i><div><strong id="followingCount">0</strong><span>Following captured</span></div><i></i><div><strong id="mutualCount">0</strong><span>Mutual connections</span></div></div>
-    </section>
+    <header class="page-head">
+      <div>
+        <h1 id="heroUsername">Your account</h1>
+        <p id="captureDates"></p>
+      </div>
+      <div class="head-actions">
+        <label id="accountPicker" hidden><span class="sr-only">Account</span><select id="accountSelect"></select></label>
+        <button class="button" id="openInstagram">Open Instagram</button>
+      </div>
+    </header>
 
-    <section class="view active" id="overviewView">
-      <div class="section-heading"><div><span class="kicker">Snapshot comparison</span><h2>What changed?</h2></div><div class="dates"><label>From<select id="fromSnapshot" aria-label="Starting snapshot"></select></label><span aria-hidden="true">→</span><label>To<select id="toSnapshot" aria-label="Ending snapshot"></select></label></div></div>
-      <div class="stats-grid">
-        <button class="stat-card pink" data-list="newFollowers"><span class="stat-icon">＋</span><strong id="newFollowersStat">0</strong><b>New followers</b><small>Started following you</small></button>
-        <button class="stat-card coral" data-list="lostFollowers"><span class="stat-icon">−</span><strong id="lostFollowersStat">0</strong><b>Lost followers</b><small>No longer follow you</small></button>
-        <button class="stat-card amber" data-list="newFollowing"><span class="stat-icon">＋</span><strong id="newFollowingStat">0</strong><b>New following</b><small>You started following</small></button>
-        <button class="stat-card violet" data-list="lostFollowing"><span class="stat-icon">−</span><strong id="lostFollowingStat">0</strong><b>Lost following</b><small>You no longer follow</small></button>
-      </div>
-      <div class="relationship-grid">
-        <button class="relationship-card" data-list="notFollowingBack"><div class="relation-icon rose">↛</div><div><strong id="notBackStat">0</strong><b>Don’t follow you back</b><span>Accounts you follow</span></div><em>→</em></button>
-        <button class="relationship-card" data-list="youDoNotFollowBack"><div class="relation-icon gold">↚</div><div><strong id="youNotBackStat">0</strong><b>You don’t follow back</b><span>Your followers</span></div><em>→</em></button>
-        <button class="relationship-card" data-list="mutuals"><div class="relation-icon purple">↔</div><div><strong id="mutualStat">0</strong><b>Mutual connections</b><span>You follow each other</span></div><em>→</em></button>
-      </div>
-      <article class="safety-card" id="safetyCard">
-        <div class="safety-copy">
-          <span class="kicker">Account safety</span>
-          <h2>Account-safety risk</h2>
-          <p id="safetyAdvice">Insta Senses estimates risk from local list-request volume and stops capture at conservative limits. It cannot see Instagram’s private enforcement model.</p>
+    <section class="view" id="overviewView">
+      <div class="card start" id="startCard" hidden>
+        <h2>Add your first lists</h2>
+        <p>Insights need both your followers and the accounts you follow.</p>
+        <div class="start-options">
+          <div><h3>Import Instagram’s export</h3><p>Best for any list size. Instagram prepares the file, so there are no request limits.</p><button class="button primary" data-goto="history">See the steps</button></div>
+          <div><h3>Capture from your profile</h3><p>Open your profile, click the Insta Senses icon and choose a list. Good for smaller accounts.</p><button class="button" id="startInstagram">Open Instagram</button></div>
         </div>
-        <div class="safety-meter">
-          <b id="safetyScore">0% Low</b>
-          <div class="safety-bar"><i id="safetyFill"></i></div>
-          <ul class="safety-facts">
-            <li><strong id="safetyRequests">0</strong><span>List requests / 10 min</span></li>
-            <li><strong id="safetyScans">0</strong><span>Scans in 24 hours</span></li>
-            <li><strong id="safetyUnfollows">0</strong><span>Unfollow opens / hour</span></li>
-          </ul>
+      </div>
+      <div id="insights">
+        <p class="notice" id="partialNotice" hidden></p>
+        <div class="card overlap">
+          <div class="overlap-totals">
+            <button data-list="followers"><strong id="followersCount">0</strong><span>Followers</span></button>
+            <button data-list="following"><strong id="followingCount">0</strong><span>Following</span></button>
+          </div>
+          <div class="overlap-chart" id="overlapChart" aria-hidden="true"><i class="bar-followers"></i><i class="bar-followers-mutual"></i><i class="bar-following-mutual"></i><i class="bar-following"></i></div>
+          <div class="overlap-key">
+            <button data-list="youDoNotFollowBack"><strong id="youNotBackStat">0</strong><span>You don’t follow back</span></button>
+            <button data-list="mutuals" class="mutual"><strong id="mutualStat">0</strong><span>Follow each other</span></button>
+            <button data-list="notFollowingBack"><strong id="notBackStat">0</strong><span>Don’t follow you back</span></button>
+          </div>
         </div>
-      </article>
+
+        <div class="section-heading"><h2>What changed</h2><div class="dates"><label>From<select id="fromSnapshot"></select></label><label>To<select id="toSnapshot"></select></label></div></div>
+        <div class="card ledger">
+          <button data-list="newFollowers"><strong id="newFollowersStat">0</strong><span>New followers</span></button>
+          <button data-list="lostFollowers"><strong id="lostFollowersStat">0</strong><span>Lost followers</span></button>
+          <button data-list="newFollowing"><strong id="newFollowingStat">0</strong><span>You followed</span></button>
+          <button data-list="lostFollowing"><strong id="lostFollowingStat">0</strong><span>You unfollowed</span></button>
+        </div>
+      </div>
+
+      <div class="card pace" id="safetyCard">
+        <div><h2>Request pace: <span id="safetyScore"></span></h2><p id="safetyAdvice"></p></div>
+        <dl>
+          <div><dt>List loads in 10 minutes</dt><dd id="safetyRequests">0</dd></div>
+          <div><dt>List loads in an hour</dt><dd id="safetyHour">0</dd></div>
+          <div><dt>Captures in 24 hours</dt><dd id="safetyScans">0</dd></div>
+          <div><dt>Unfollows opened in an hour</dt><dd id="safetyUnfollows">0</dd></div>
+        </dl>
+      </div>
     </section>
 
     <section class="view" id="peopleView">
-      <div class="section-heading"><div><span class="kicker">Account review</span><h2 id="peopleTitle">People</h2></div><label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Search people</span><input id="searchInput" type="search" placeholder="Search username or name"></label></div>
+      <div class="section-heading"><h2 id="peopleTitle">People</h2><label><span class="sr-only">Search people</span><input id="searchInput" type="search" placeholder="Search"></label></div>
       <div class="filter-row" id="filterRow"></div>
-      <div class="people-list" id="peopleList"></div>
+      <div class="card list" id="peopleList"></div>
+      <button class="button more" id="showMore" hidden></button>
     </section>
 
     <section class="view" id="historyView">
-      <div class="section-heading"><div><span class="kicker">Local snapshots</span><h2>Capture history</h2></div><div class="history-actions"><button class="outline-button primary-outline" id="importButton">Import file</button><button class="outline-button" id="exportButton">Back up snapshots</button><input id="importInput" type="file" accept=".zip,.json,.html,application/zip,application/json,text/html" multiple hidden></div></div>
-      <article class="export-guide" id="exportGuide">
-        <div class="export-guide-copy">
-          <span class="kicker">Safest way · zero Instagram requests</span>
-          <h3>Import Instagram’s own export</h3>
-          <p>Instagram builds this file itself, so nothing here loads lists or automates your account — there is no ban or warning risk. It includes your full followers and following lists, however large.</p>
-          <ol>
-            <li>Open <a href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Accounts Center → Export your information ↗</a> and choose <b>Create export</b>.</li>
-            <li>Pick your Instagram account, then <b>Export to device</b>.</li>
-            <li>Under <b>Customize information</b>, select only <b>Followers and following</b>. Set <b>Date range</b> to <b>All time</b> and <b>Format</b> to <b>JSON</b> (HTML also works).</li>
-            <li>When Instagram emails you that it’s ready (usually minutes), download the ZIP.</li>
-            <li>Import the ZIP here — no need to extract it.</li>
-          </ol>
-        </div>
-        <button class="guide-import-button" id="guideImportButton">Import Instagram ZIP</button>
-      </article>
-      <p class="import-help" id="importHelp" aria-live="polite">Accepts Instagram’s export ZIP, its <b>followers_*.json/html</b> and <b>following.json/html</b> files, or an Insta Senses backup.</p>
-      <div class="history-list" id="historyList"></div>
+      <div class="card guide">
+        <h2>Import Instagram’s export</h2>
+        <p>Instagram builds this file itself, so nothing loads lists through your account. It has every follower and everyone you follow, whatever the size.</p>
+        <ol>
+          <li>Open <a href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noreferrer">Export your information</a> and choose <b>Create export</b></li>
+          <li>Pick your Instagram account, then <b>Export to device</b></li>
+          <li>Under <b>Customize information</b>, select only <b>Followers and following</b></li>
+          <li>Set <b>Date range</b> to <b>All time</b> and <b>Format</b> to <b>JSON</b></li>
+          <li>Download the ZIP when Instagram emails you, then import it here without extracting it</li>
+        </ol>
+        <button class="button primary" id="importButton">Import file</button>
+        <input id="importInput" type="file" accept=".zip,.json,.html,application/zip,application/json,text/html" multiple hidden>
+        <p class="import-help" id="importHelp" role="status">Also accepts the extracted followers and following files, or an Insta Senses backup</p>
+      </div>
+      <div class="section-heading"><h2>Snapshots</h2><button class="button" id="exportButton">Back up snapshots</button></div>
+      <div class="card list" id="historyList"></div>
     </section>
-    <footer>Insta Senses is not affiliated with Instagram or Meta. No automated follow, unfollow, or private API requests.</footer>
+    <footer>Insta Senses is not affiliated with Instagram or Meta</footer>
   </main>
   <script src="store.js"></script>
   <script src="importer.js"></script>

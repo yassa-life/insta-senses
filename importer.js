@@ -27,6 +27,16 @@ globalThis.InstaImport = (() => {
     return match ? match[1].toLowerCase() : "";
   }
 
+  // An old export must not be stored as today's list, or newer captures would compare against it
+  // backwards. Returns noon of the export day, or null for today's and unnamed files.
+  function dateFromArchiveName(filename = "", now = new Date()) {
+    const match = baseName(filename).match(/^instagram-[a-z0-9._]{1,30}-(\d{4})-(\d{2})-(\d{2})/i);
+    if (!match) return null;
+    const noon = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return noon < today ? noon.getTime() : null;
+  }
+
   function usernameFromHref(href = "") {
     try {
       const parts = new URL(href, "https://www.instagram.com").pathname.split("/").filter(Boolean);
@@ -137,5 +147,5 @@ globalThis.InstaImport = (() => {
     return files;
   }
 
-  return { classifyFile, usernameFromArchiveName, usernameFromHref, usernameFromRow, parseExportFile, listZipEntries, readExportArchive };
+  return { classifyFile, usernameFromArchiveName, dateFromArchiveName, usernameFromHref, usernameFromRow, parseExportFile, listZipEntries, readExportArchive };
 })();
