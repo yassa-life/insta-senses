@@ -42,90 +42,69 @@ async function pingInstagram() {
   }
 }
 
+const captureButtons = [...document.querySelectorAll("[data-capture]")];
+
 function renderRisk(risk) {
   latestRisk = risk;
-  const card = $("#safetyCard");
-  if (!risk || !card) return;
-  card.dataset.level = risk.level || "low";
-  $("#riskScore").textContent = `${risk.score}% ${risk.label || ""}`.trim();
-  $("#riskFill").style.width = `${Math.max(8, risk.score || 0)}%`;
+  $("#paceCard").dataset.level = risk.level;
+  $("#riskScore").textContent = risk.label;
+  $("#riskMeter").value = risk.score;
   $("#riskHelp").textContent = risk.advice;
+  captureButtons.forEach((button) => (button.disabled = !activeProfile || risk.blocked));
+}
+
+function showMessage(title, help, detail = "") {
+  $("#profileName").textContent = title;
+  $("#profileHelp").textContent = help;
+  $("#errorDetail").hidden = !detail;
+  $("#errorDetail").textContent = detail;
 }
 
 async function init() {
   $("#version").textContent = `v${chrome.runtime.getManifest().version}`;
   [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const buttons = [...document.querySelectorAll("[data-capture]")];
-  try { renderRisk(await InstaStore.getRisk()); } catch { /* popup still works without risk */ }
   try {
-    const result = await pingInstagram();
-    activeProfile = result.profileUsername;
-    if (result.risk) renderRisk(result.risk);
+    activeProfile = (await pingInstagram()).profileUsername;
     if (activeProfile) {
-      $("#status").textContent = "Instagram ready";
-      $("#status").classList.add("online");
-      $("#profileName").textContent = `@${activeProfile}`;
-      $("#profileHelp").textContent = latestRisk?.blocked
-        ? "Scanning is paused until this account cools down."
-        : "Choose a list, then use Auto-scroll or scroll it yourself.";
+      showMessage(`@${activeProfile}`, "Choose a list to capture from this profile");
+      // Names the first import. Later visits must not switch the insights to someone else's account.
       const { profile = {} } = await InstaStore.get(["profile"]);
-      await InstaStore.set({ profile: { ...profile, username: activeProfile } });
+      if (!profile.username) await InstaStore.set({ profile: { ...profile, username: activeProfile } });
     } else {
-      $("#status").textContent = "Open a profile";
-      $("#profileName").textContent = "Open an Instagram profile";
-      $("#profileHelp").textContent = "Go to your profile page, then choose the list you want to capture.";
+      showMessage("Open a profile", "Go to an Instagram profile page, then open this popup again");
     }
-    buttons.forEach((button) => (button.disabled = !activeProfile || Boolean(latestRisk?.blocked)));
   } catch (error) {
-    const reason = error?.message;
-    const detail = $("#errorDetail");
-    if (detail && reason !== "not-instagram") {
-      detail.hidden = false;
-      detail.textContent = `v${chrome.runtime.getManifest().version} · ${error?.detail || reason}`;
-    }
-    if (!isInstagramUrl(activeTab?.url) || reason === "not-instagram") {
-      $("#status").textContent = "Open Instagram";
-    } else if (reason === "no-access") {
-      $("#status").textContent = "Needs access";
-      $("#profileHelp").textContent = "Your browser is blocking Insta Senses on instagram.com. Open the extensions menu, set Insta Senses site access to “On instagram.com” (or “On all sites”), then reopen this popup.";
+    const detail = `v${chrome.runtime.getManifest().version} · ${error?.detail || error?.message}`;
+    if (error?.message === "not-instagram") {
+      showMessage("Open Instagram", "Go to an Instagram profile page, then open this popup again");
+    } else if (error?.message === "no-access") {
+      showMessage("Access is blocked", "Open the extensions menu and set Insta Senses site access to “On instagram.com”, then open this popup again", detail);
     } else {
-      $("#status").textContent = "Reload page";
-      $("#profileHelp").textContent = "Insta Senses could not connect to this tab. Refresh Instagram once, then reopen this popup.";
+      showMessage("Refresh Instagram", "Insta Senses could not connect to this tab. Refresh it, then open this popup again", detail);
     }
-    buttons.forEach((button) => (button.disabled = true));
   }
+  renderRisk(await InstaStore.getRisk());
+  // Keeps the remaining wait current and unlocks the buttons when it ends.
+  setInterval(async () => renderRisk(await InstaStore.getRisk()), 5000);
 }
 
-document.querySelectorAll("[data-capture]").forEach((button) => {
+captureButtons.forEach((button) => {
   button.addEventListener("click", async () => {
-    const listType = button.dataset.capture;
-    if (!activeProfile) return;
-    if (latestRisk?.blocked) {
-      $("#profileHelp").textContent = latestRisk.advice;
-      return;
-    }
-    button.disabled = true;
-    const original = button.querySelector("b").textContent;
-    button.querySelector("b").textContent = "Starting…";
+    captureButtons.forEach((item) => (item.disabled = true));
     try {
-      const result = await sendToTab({ type: "START_CAPTURE", listType, profileUsername: activeProfile, openList: true });
-      if (result?.risk) renderRisk(result.risk);
-      if (!result?.ok) throw new Error(result?.error || "Could not start capture");
+      const result = await sendToTab({ type: "START_CAPTURE", listType: button.dataset.capture, profileUsername: activeProfile });
+      if (!result?.ok) throw new Error(result?.error || "Could not start the capture");
       window.close();
     } catch (error) {
-      button.disabled = Boolean(latestRisk?.blocked);
-      button.querySelector("b").textContent = original;
-      $("#profileHelp").textContent = error?.message || "Reload Instagram once, then try again.";
-      document.querySelectorAll("[data-capture]").forEach((item) => {
-        item.disabled = !activeProfile || Boolean(latestRisk?.blocked);
-      });
+      $("#profileHelp").textContent = error.message;
+      renderRisk(await InstaStore.getRisk());
     }
   });
 });
 
 $("#dashboardButton").addEventListener("click", () => chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" }));
-$("#importGuideLink")?.addEventListener("click", (event) => {
+$("#importGuideLink").addEventListener("click", (event) => {
   event.preventDefault();
-  chrome.tabs.create({ url: chrome.runtime.getURL("dashboard.html#history") });
+  chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD", view: "history" });
 });
 init();

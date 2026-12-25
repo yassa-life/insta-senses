@@ -100,3 +100,10 @@ test("rejects files that are not ZIP archives", () => {
   const notZip = new TextEncoder().encode("x".repeat(100)).buffer;
   assert.throws(() => InstaImport.listZipEntries(notZip), /not a ZIP/);
 });
+
+test("dates an old export by its filename, and today's by the import time", () => {
+  const now = new Date(2026, 11, 24, 9);
+  assert.equal(InstaImport.dateFromArchiveName("instagram-yassa.life-2026-12-10-AbCd12.zip", now), new Date(2026, 11, 10, 12).getTime());
+  assert.equal(InstaImport.dateFromArchiveName("instagram-yassa.life-2026-12-24-AbCd12.zip", now), null);
+  assert.equal(InstaImport.dateFromArchiveName("my-export.zip", now), null);
+});
